@@ -1,0 +1,46 @@
+name: LockInBB
+options:
+  bundleIdPrefix: app.lockinbb
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+packages:
+  LockInCore:
+    path: Packages/LockInCore
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  LockInBB:
+    type: application
+    platform: iOS
+    sources:
+      - App/Sources
+      - App/Resources
+    dependencies:
+      - package: LockInCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.lockinbb.ios
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Lock in bb
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        # Signing happens only in the TestFlight workflow (automatic signing with an App Store Connect key).
+        # The CI build job passes CODE_SIGNING_ALLOWED=NO.
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+schemes:
+  LockInBB:
+    build:
+      targets:
+        LockInBB: all
+    test:
+      targets: []
