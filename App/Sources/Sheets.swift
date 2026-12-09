@@ -13,13 +13,16 @@ struct AddTaskSheet: View {
     private let fixedParent: TaskItem?
     @State private var title = ""
     @State private var periodIndex: Int
+    /// When adding from the main screen: any day, week, month or year, past or future.
+    @State private var freePeriod: Period?
     @State private var parentId: String?
 
-    /// Add from the main screen, for the period on screen.
+    /// Add from the main screen. Starts on the period on screen; any other can be chosen.
     init(period: Period) {
         choices = [period]
         fixedParent = nil
         _periodIndex = State(initialValue: 0)
+        _freePeriod = State(initialValue: period)
         _parentId = State(initialValue: nil)
     }
 
@@ -33,7 +36,10 @@ struct AddTaskSheet: View {
         _parentId = State(initialValue: parent.id)
     }
 
-    private var period: Period? { choices.indices.contains(periodIndex) ? choices[periodIndex] : nil }
+    private var period: Period? {
+        if fixedParent == nil, let p = freePeriod { return p }
+        return choices.indices.contains(periodIndex) ? choices[periodIndex] : nil
+    }
 
     var body: some View {
         NavigationStack {
@@ -52,8 +58,12 @@ struct AddTaskSheet: View {
                                     Text(choices[i].shortName).tag(i)
                                 }
                             }
+                        } else if p.level == .day {
+                            DatePicker(selection: dayBinding(p), displayedComponents: .date) {
+                                Text(p.title(today: store.today))
+                            }
                         } else {
-                            Text("\(p.title(today: store.today)) · \(p.dateText)").foregroundColor(Theme.text2)
+                            periodStepper(p)
                         }
                     }
                     if let parent = fixedParent {
@@ -88,6 +98,42 @@ struct AddTaskSheet: View {
                 }
             }
             .onAppear { titleFocused = true }
+            .onChange(of: freePeriod) { p in
+                // A goal from another week, month or year can't be linked: drop the link if it no longer fits.
+                guard let p = p, let pid = parentId else { return }
+                if !store.planner.parentCandidates(for: p).contains(where: { $0.id == pid }) { parentId = nil }
+            }
+        }
+    }
+
+    /// The date picker's date, as midday on the chosen day in the phone's time zone.
+    private func dayBinding(_ p: Period) -> Binding<Date> {
+        Binding(get: { p.start.localDate() },
+                set: { freePeriod = Period(.day, containing: Day(date: $0)) })
+    }
+
+    /// ‹ This week · Mon 7 Dec – Sun 13 Dec ›
+    private func periodStepper(_ p: Period) -> some View {
+        HStack {
+            Button { freePeriod = p.shifted(by: -1) } label: {
+                Image(systemName: "chevron.left").frame(width: 44, height: 44)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Previous \(p.level.rawValue)")
+            Spacer()
+            VStack(spacing: 2) {
+                Text(p.title(today: store.today)).font(.barlow(17, .bold))
+                if p.title(today: store.today) != p.dateText {
+                    Text(p.dateText).font(.barlow(13)).foregroundColor(Theme.text2)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            Spacer()
+            Button { freePeriod = p.shifted(by: 1) } label: {
+                Image(systemName: "chevron.right").frame(width: 44, height: 44)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Next \(p.level.rawValue)")
         }
     }
 

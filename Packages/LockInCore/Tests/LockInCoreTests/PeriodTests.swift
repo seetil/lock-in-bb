@@ -208,3 +208,17 @@ final class PeriodTests: XCTestCase {
         XCTAssertEqual(Period(.year, containing: day("2026-12-08")).shortName, "2026")
     }
 }
+
+final class LocalDateTests: XCTestCase {
+    func testLocalDateRoundTripsInEveryTimeZone() {
+        let zones = ["Europe/London", "America/Los_Angeles", "Pacific/Kiritimati", "Pacific/Pago_Pago", "Asia/Kolkata"]
+        let days = ["2026-03-29", "2026-10-25", "2026-12-31", "2027-01-01", "2028-02-29"].map { day($0) }
+        for z in zones {
+            let tz = TimeZone(identifier: z)!
+            for d in days {
+                XCTAssertEqual(Day(date: d.localDate(in: tz), in: tz), d, "\(d) in \(z)")
+            }
+        }
+    }
+}
+
