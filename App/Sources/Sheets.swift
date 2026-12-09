@@ -58,7 +58,7 @@ struct AddTaskSheet: View {
                     }
                     if let parent = fixedParent {
                         Section("Counts towards") {
-                            Label(parent.title, systemImage: "arrow.turn.right.up").foregroundColor(parent.level.colour)
+                            Text("→ \(parent.title)").foregroundColor(Theme.text)
                         }
                     } else if p.level.parent != nil {
                         let candidates = store.planner.parentCandidates(for: p)
@@ -77,6 +77,8 @@ struct AddTaskSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.bg.ignoresSafeArea())
             .navigationTitle(fixedParent == nil ? "New \(choices.first?.level.rawValue ?? "") task" : "New step")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -96,44 +98,44 @@ struct AddTaskSheet: View {
     }
 }
 
-/// Tick a task off with an optional comment, or edit the comment later.
+/// Edit a task's comment, or a goal's why.
 struct CommentSheet: View {
-    enum Mode { case complete, edit }
+    enum Mode { case comment, why }
 
     let task: TaskItem
     let mode: Mode
     @EnvironmentObject private var store: Store
     @Environment(\.dismiss) private var dismiss
-    @State private var comment: String
+    @State private var text: String
 
     init(task: TaskItem, mode: Mode) {
         self.task = task
         self.mode = mode
-        _comment = State(initialValue: mode == .edit ? task.comment : "")
+        _text = State(initialValue: mode == .comment ? task.comment : (task.why ?? ""))
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Text(task.title).font(.headline)
+                    Text(task.title).font(.barlow(17, .bold))
                 }
                 Section {
-                    TextField(mode == .complete ? "How did it go? (optional)" : "Comment", text: $comment, axis: .vertical)
+                    TextField(mode == .comment ? "Comment" : "Why does this matter to you?", text: $text, axis: .vertical)
                         .lineLimit(3...8)
                 } footer: {
-                    if mode == .complete && !task.comment.isEmpty {
-                        Text("Leave it empty to keep the comment it already has.")
+                    if mode == .why {
+                        Text("When it gets hard, this is what you’ll see. Make it personal.")
                     }
                 }
             }
-            .navigationTitle(mode == .complete ? "Nice one!" : "Comment")
+            .scrollContentBackground(.hidden)
+            .background(Theme.bg.ignoresSafeArea())
+            .navigationTitle(mode == .comment ? "Comment" : "Your why")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(mode == .complete ? "Done" : "Save", action: save)
-                }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
         }
         .presentationDetents([.medium, .large])
@@ -142,8 +144,8 @@ struct CommentSheet: View {
     private func save() {
         let ok: Bool
         switch mode {
-        case .complete: ok = store.perform { try $0.complete(task.id, on: store.today, comment: comment) }
-        case .edit: ok = store.perform { try $0.setComment(task.id, comment) }
+        case .comment: ok = store.perform { try $0.setComment(task.id, text) }
+        case .why: ok = store.perform { try $0.setWhy(task.id, text) }
         }
         if ok { dismiss() }
     }

@@ -18,6 +18,7 @@ struct SettingsView: View {
                 Section {
                     LabeledContent("Tasks", value: "\(tasks.count)")
                     LabeledContent("Done", value: "\(tasks.filter(\.isDone).count)")
+                    LabeledContent("Best streak", value: "\(store.planner.streak(today: store.today).best) days")
                 } footer: {
                     Text("Your tasks are saved only on this iPhone, and in your iPhone's own iCloud backup if that's turned on. Nothing is sent anywhere else.")
                 }

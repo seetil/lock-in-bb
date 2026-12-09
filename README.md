@@ -1,13 +1,17 @@
 # Lock in bb
 
-A private iPhone app for staying organised: check in each morning with your to-dos for the day, week, month and year. Native SwiftUI. No accounts, no network and no third-party code.
+A private iPhone app for staying organised: check in each morning with your to-dos for the day, week, month and year. Native SwiftUI, dark and bold. No accounts, no network and no third-party code (the bundled Barlow fonts are under the SIL Open Font License, in `App/Resources/Fonts`).
 
 ## What it does
 
 - **Day / Week / Month / Year** toggle, with arrows to look back or plan ahead.
 - **Goals and steps:** a year goal can have month steps, a month goal week steps, and a week goal day steps. Open a goal to see how many of its steps are done, at that level and all the way down.
-- **Morning check-in:** the Today screen shows how this week, month and year are going. Unfinished tasks from earlier days show up so you can move them to today.
-- **Tick off with a comment:** when you complete a task you can add a note. You can edit it later.
+- **Streak:** days in a row with at least one thing ticked off, with this week's days lit up on the Today screen. It isn't broken until the day ends.
+- **The one thing:** the Today screen puts one task front and centre. It's the first one still to do, or the one you pick (press and hold a task, or tap Change).
+- **Pace:** the week, month and year screens show how many goals are done against where you should be by today.
+- **Your why:** goals can carry the reason they matter, shown big on the goal's screen with a countdown and progress.
+- **DONE.:** ticking something off shows a full-screen DONE with the day so far, the streak, the goal it moved forward and what's next. You can add a note there or later.
+- **Left over:** unfinished tasks from earlier days show up so you can move them to today.
 - **Add, rename, link and delete** tasks. Deleting a goal asks whether to delete its steps too.
 - **Backup:** save every task to one file in Files, and restore it on any iPhone.
 

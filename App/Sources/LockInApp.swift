@@ -1,16 +1,27 @@
 import LockInCore
 import SwiftUI
+import UIKit
 
 @main
 struct LockInApp: App {
     @StateObject private var store = Store()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        AppFont.register()
+        let nav = UINavigationBar.appearance()
+        if let title = UIFont(name: AppFont.Weight.bold.rawValue, size: 17) {
+            nav.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: title)]
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(store)
                 .tint(Theme.accent)
+                .preferredColorScheme(.dark)
+                .font(.barlow(17))
                 .onChange(of: scenePhase) { phase in
                     if phase == .active { store.refreshToday() }
                 }
