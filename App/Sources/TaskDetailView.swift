@@ -172,7 +172,7 @@ struct TaskDetailView: View {
         return "\(name) · \(left) days to go"
     }
 
-    private func stats(_ task: TaskItem, progress: Progress, childLevel: Level) -> some View {
+    private func stats(_ task: TaskItem, progress: LockInCore.Progress, childLevel: Level) -> some View {
         HStack(spacing: 10) {
             tile("\(Int((progress.fraction * 100).rounded()))%", "of steps done", Theme.accent)
             tile("\(progress.done)/\(progress.total)", "\(childLevel.rawValue) steps", Theme.text)
