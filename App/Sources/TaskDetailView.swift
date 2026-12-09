@@ -1,14 +1,14 @@
 import LockInCore
 import SwiftUI
 
-/// One task: its progress, its steps, what it counts towards, its comment.
+/// One task or goal: the countdown, its why, its progress, its steps, what it counts towards, its comment.
 struct TaskDetailView: View {
     let taskId: String
     @EnvironmentObject private var store: Store
     @Environment(\.dismiss) private var dismiss
     @State private var addingStep = false
-    @State private var completing: TaskItem?
-    @State private var editingComment = false
+    @State private var celebrating: TaskItem?
+    @State private var editing: CommentSheet.Mode?
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var deleting: TaskItem?
@@ -18,6 +18,8 @@ struct TaskDetailView: View {
             content(task)
         } else {
             Text("This task has been deleted.").foregroundColor(Theme.text2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.bg.ignoresSafeArea())
         }
     }
 
@@ -25,41 +27,55 @@ struct TaskDetailView: View {
         let steps = store.planner.children(of: task.id)
         let progress = store.planner.progress(of: task.id)
         let deep = store.planner.deepProgress(of: task.id)
+        let isGoal = task.level != .day
         return List {
             Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label(levelLine(task), systemImage: task.level.systemImage)
-                        .font(.footnote.weight(.semibold)).foregroundColor(task.level.colour)
-                    Text(task.title).font(.title2.bold()).foregroundColor(Theme.text)
-                    statusButton(task)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(kicker(task)).capsLabel(task.isDone ? Theme.accent : Theme.flame)
+                    Text(task.title)
+                        .font(.display(isGoal ? 52 : 44))
+                        .textCase(.uppercase)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    statusButton(task).padding(.top, 6)
                 }
                 .padding(.vertical, 4)
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+
+            if isGoal {
+                Section {
+                    Button { editing = .why } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Your why").capsLabel()
+                            if let why = task.why {
+                                Text("“\(why)”").font(.barlow(20, .bold, relativeTo: .title3)).foregroundColor(Theme.text)
+                                    .multilineTextAlignment(.leading)
+                            } else {
+                                Text("Add the reason this matters to you. It’s what you’ll see when it gets hard.")
+                                    .font(.barlow(15, .medium)).foregroundColor(Theme.text2)
+                                    .multilineTextAlignment(.leading)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 6)
+                    }
+                    .accessibilityHint(task.why == nil ? "Adds your why" : "Edits your why")
+                }
+                .listRowBackground(Theme.surface)
+            }
+
+            if let childLevel = task.level.child, progress.total > 0 {
+                Section {
+                    stats(task, progress: progress, childLevel: childLevel)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
             }
 
             if let childLevel = task.level.child {
                 Section {
-                    if progress.total > 0 {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text("\(progress.done) of \(progress.total) \(childLevel.rawValue) steps done")
-                                    .font(.headline).foregroundColor(Theme.text)
-                                Spacer()
-                                Text("\(Int((progress.fraction * 100).rounded()))%").font(.headline.monospacedDigit())
-                                    .foregroundColor(task.level.colour)
-                            }
-                            ProgressBar(fraction: progress.fraction, colour: task.level.colour)
-                            if deep.total > progress.total {
-                                Text("\(deep.done) of \(deep.total) tasks done at every level below")
-                                    .font(.footnote).foregroundColor(Theme.text2)
-                            }
-                            if progress.isComplete && !task.isDone {
-                                Text("Every step is done – tick this off too?").font(.footnote.weight(.semibold))
-                                    .foregroundColor(Theme.positive)
-                            }
-                        }
-                        .padding(.vertical, 4)
-                        .accessibilityElement(children: .combine)
-                    }
                     ForEach(steps) { s in
                         TaskRow(task: s, showsPeriod: true, showsParent: false, onToggle: { toggle(s) })
                             .swipeActions(edge: .trailing) {
@@ -67,30 +83,35 @@ struct TaskDetailView: View {
                             }
                     }
                     Button { addingStep = true } label: {
-                        Label("Add a \(childLevel.rawValue) step", systemImage: "plus.circle.fill").font(.body.weight(.semibold))
+                        Label("Add a \(childLevel.rawValue) step", systemImage: "plus.circle.fill").font(.barlow(17, .bold))
                     }
                     .frame(minHeight: 44)
                 } header: {
-                    Text("Steps")
+                    Text("The road").capsLabel()
                 } footer: {
                     if steps.isEmpty {
-                        Text("Break this into \(childLevel.rawValue) tasks to track progress.")
+                        Text("Break this into \(childLevel.rawValue) steps. Small wins add up.").foregroundColor(Theme.text2)
+                    } else if deep.total > progress.total {
+                        Text("\(deep.done) of \(deep.total) tasks done at every level below.").foregroundColor(Theme.text2)
                     }
                 }
+                .listRowBackground(Theme.surface)
             }
 
             if task.level.parent != nil {
-                Section("Counts towards") { parentRow(task) }
+                Section { parentRow(task) } header: { Text("Counts towards").capsLabel() }
+                    .listRowBackground(Theme.surface)
             }
 
-            Section("Comment") {
+            Section {
                 if task.comment.isEmpty {
-                    Button("Add a comment") { editingComment = true }
+                    Button("Add a comment") { editing = .comment }
                 } else {
                     Text(task.comment).foregroundColor(Theme.text)
-                    Button("Edit comment") { editingComment = true }
+                    Button("Edit comment") { editing = .comment }
                 }
-            }
+            } header: { Text("Comment").capsLabel() }
+            .listRowBackground(Theme.surface)
 
             Section {
                 if !task.isDone, let p = task.period {
@@ -101,12 +122,19 @@ struct TaskDetailView: View {
                         }
                     }
                 }
+                if task.level == .day && !task.isDone && task.start == store.today.iso
+                    && store.planner.oneThing(today: store.today)?.id != task.id {
+                    Button("Make this today’s one thing") {
+                        store.perform { try $0.setFocus(task.id, today: store.today) }
+                    }
+                }
                 Button("Rename") {
                     newTitle = task.title
                     renaming = true
                 }
                 Button("Delete task", role: .destructive) { deleting = task }
             }
+            .listRowBackground(Theme.surface)
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
@@ -114,8 +142,8 @@ struct TaskDetailView: View {
         .navigationTitle(task.level.title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $addingStep) { AddTaskSheet(parent: task, today: store.today) }
-        .sheet(item: $completing) { t in CommentSheet(task: t, mode: .complete) }
-        .sheet(isPresented: $editingComment) { CommentSheet(task: task, mode: .edit) }
+        .sheet(item: $editing) { mode in CommentSheet(task: task, mode: mode) }
+        .fullScreenCover(item: $celebrating) { t in DoneView(taskId: t.id) }
         .alert("Rename task", isPresented: $renaming) {
             TextField("Name", text: $newTitle)
             Button("Save") { store.perform { try $0.rename(task.id, to: newTitle) } }
@@ -126,27 +154,62 @@ struct TaskDetailView: View {
         }
     }
 
-    private func levelLine(_ task: TaskItem) -> String {
+    /// "2026 goal · 142 days to go", "This week · 5 days to go", "Today", "Done Mon 7 Dec".
+    private func kicker(_ task: TaskItem) -> String {
         guard let p = task.period else { return task.level.title }
-        let title = p.title(today: store.today)
-        return title == p.dateText ? title : "\(title) · \(p.dateText)"
+        let name: String
+        switch task.level {
+        case .day: name = p.title(today: store.today)
+        case .week: name = "\(p.title(today: store.today)) goal"
+        case .month: name = "\(p.start.monthYearText) goal"
+        case .year: name = "\(p.start.year) goal"
+        }
+        if task.isDone { return name }
+        guard task.level != .day else { return name == p.dateText ? name : "\(name) · \(p.dateText)" }
+        let left = p.daysLeft(today: store.today)
+        if left == 0 { return "\(name) · time’s up" }
+        if left == 1 { return "\(name) · last day" }
+        return "\(name) · \(left) days to go"
+    }
+
+    private func stats(_ task: TaskItem, progress: Progress, childLevel: Level) -> some View {
+        HStack(spacing: 10) {
+            tile("\(Int((progress.fraction * 100).rounded()))%", "of steps done", Theme.accent)
+            tile("\(progress.done)/\(progress.total)", "\(childLevel.rawValue) steps", Theme.text)
+            if let p = task.period, !task.isDone, p.daysLeft(today: store.today) > 0 {
+                tile("\(p.daysLeft(today: store.today))", "days left", Theme.flame)
+            }
+        }
+    }
+
+    private func tile(_ value: String, _ caption: String, _ colour: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value).font(.display(34)).foregroundColor(colour).lineLimit(1).minimumScaleFactor(0.6)
+            Text(caption).font(.barlow(12, .medium)).foregroundColor(Theme.text2)
+        }
+        .card(padding: 14)
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
     private func statusButton(_ task: TaskItem) -> some View {
         if let done = task.completedOn.flatMap(Day.init(iso:)) {
             HStack {
-                Label("Done \(done.weekdayText)", systemImage: "checkmark.circle.fill").foregroundColor(Theme.positive)
+                Label("Done \(done.weekdayText)", systemImage: "checkmark.circle.fill")
+                    .font(.barlow(17, .bold)).foregroundColor(Theme.accent)
                 Spacer()
                 Button("Mark as not done") { store.perform { try $0.reopen(task.id) } }
-                    .font(.footnote).buttonStyle(.borderless)
+                    .font(.barlow(14, .semibold)).buttonStyle(.borderless)
             }
         } else {
-            Button { completing = task } label: {
-                Label("Tick off", systemImage: "checkmark.circle").frame(maxWidth: .infinity)
+            let p = store.planner.progress(of: task.id)
+            VStack(alignment: .leading, spacing: 8) {
+                if p.isComplete {
+                    Text("Every step is done. Finish it.").font(.barlow(15, .bold)).foregroundColor(Theme.accent)
+                }
+                Button { tick(task) } label: { Text("Tick it off") }
+                    .buttonStyle(PrimaryButtonStyle())
             }
-            .buttonStyle(PrimaryButtonStyle())
-            .padding(.top, 4)
         }
     }
 
@@ -157,11 +220,13 @@ struct TaskDetailView: View {
             NavigationLink {
                 TaskDetailView(taskId: parent.id)
             } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(parent.title).foregroundColor(Theme.text)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(parent.title).font(.barlow(17, .bold)).foregroundColor(Theme.text)
                     let pp = store.planner.progress(of: parent.id)
-                    Text("\(pp.done) of \(pp.total) steps done").font(.footnote).foregroundColor(Theme.text2)
+                    ProgressBar(fraction: pp.fraction)
+                    Text("\(pp.done) of \(pp.total) steps done").font(.barlow(13, .medium)).foregroundColor(Theme.text2)
                 }
+                .padding(.vertical, 4)
             }
         } else {
             Text("Not linked to a \(task.level.parent?.rawValue ?? "") goal").foregroundColor(Theme.text2)
@@ -182,7 +247,15 @@ struct TaskDetailView: View {
         if t.isDone {
             store.perform { try $0.reopen(t.id) }
         } else {
-            completing = t
+            tick(t)
         }
     }
+
+    private func tick(_ t: TaskItem) {
+        if store.complete(t.id) { celebrating = t }
+    }
+}
+
+extension CommentSheet.Mode: Identifiable {
+    var id: Self { self }
 }

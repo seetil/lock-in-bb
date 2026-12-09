@@ -16,9 +16,12 @@ public struct TaskItem: Codable, Equatable, Identifiable {
     public var comment: String
     /// ISO date it was added.
     public var createdOn: String
+    /// Goals only: the reason it matters ("To prove to myself I finish what I start").
+    /// Optional, so files saved before it existed still load.
+    public var why: String?
 
     public init(id: String, title: String, level: Level, start: String, parentId: String? = nil,
-                completedOn: String? = nil, comment: String = "", createdOn: String) {
+                completedOn: String? = nil, comment: String = "", createdOn: String, why: String? = nil) {
         self.id = id
         self.title = title
         self.level = level
@@ -27,6 +30,7 @@ public struct TaskItem: Codable, Equatable, Identifiable {
         self.completedOn = completedOn
         self.comment = comment
         self.createdOn = createdOn
+        self.why = why
     }
 
     public var isDone: Bool { completedOn != nil }
@@ -62,10 +66,13 @@ public struct Planner: Codable, Equatable {
     public static let maxTasks = 20_000
     public static let maxTitleLength = 200
     public static let maxCommentLength = 2_000
+    public static let maxWhyLength = 300
 
     public var version: Int
     /// In the order they were added.
     public private(set) var tasks: [TaskItem]
+    /// The day task chosen as "the one thing" for a day. Optional, so older files still load.
+    public internal(set) var focus: Focus?
 
     public init(tasks: [TaskItem] = []) {
         version = Planner.currentVersion
@@ -189,6 +196,15 @@ public struct Planner: Codable, Equatable {
         tasks[i].comment = try Planner.cleanComment(comment)
     }
 
+    /// Sets a goal's why. Empty text removes it. Day tasks don't have one.
+    public mutating func setWhy(_ id: String, _ why: String) throws {
+        let i = try indexOrThrow(id)
+        guard tasks[i].level != .day else { throw PlannerError("Only week, month and year goals have a why.") }
+        let t = why.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.count <= Planner.maxWhyLength else { throw PlannerError("That's too long (\(Planner.maxWhyLength) characters at most).") }
+        tasks[i].why = t.isEmpty ? nil : t
+    }
+
     public mutating func rename(_ id: String, to title: String) throws {
         let i = try indexOrThrow(id)
         tasks[i].title = try Planner.cleanTitle(title)
@@ -233,10 +249,12 @@ public struct Planner: Codable, Equatable {
         case .withSteps:
             let gone = Set(descendants(of: id).map(\.id)).union([id])
             tasks.removeAll { gone.contains($0.id) }
+            if let f = focus, gone.contains(f.taskId) { focus = nil }
             return gone.count
         case .keepSteps:
             tasks.removeAll { $0.id == id }
             for k in tasks.indices where tasks[k].parentId == id { tasks[k].parentId = nil }
+            if focus?.taskId == id { focus = nil }
             return 1
         }
     }
@@ -258,9 +276,15 @@ public struct Planner: Codable, Equatable {
             byId[t.id] = t
             guard (try? Planner.cleanTitle(t.title)) == t.title else { throw PlannerError("A task has an invalid title.") }
             guard t.comment.count <= Planner.maxCommentLength else { throw PlannerError("A comment is too long.") }
+            if let w = t.why {
+                guard t.level != .day, !w.isEmpty, w.count <= Planner.maxWhyLength else { throw PlannerError("A goal has an invalid why.") }
+            }
             guard let p = t.period, p.start.iso == t.start else { throw PlannerError("A task has an invalid date.") }
             guard Day(iso: t.createdOn) != nil else { throw PlannerError("A task has an invalid date.") }
             if let c = t.completedOn { guard Day(iso: c) != nil else { throw PlannerError("A task has an invalid date.") } }
+        }
+        if let f = focus {
+            guard Day(iso: f.day) != nil, !f.taskId.isEmpty, f.taskId.count <= 64 else { throw PlannerError("The one thing is invalid.") }
         }
         for t in tasks {
             guard let pid = t.parentId else { continue }

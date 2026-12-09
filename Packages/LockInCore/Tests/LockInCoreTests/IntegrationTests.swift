@@ -131,6 +131,54 @@ final class IntegrationTests: XCTestCase {
         XCTAssertGreaterThan(loaded.deepProgress(of: "y").total, 400)
     }
 
+    /// A week with the motivating screens: a goal with a why, the one thing each morning, the streak and the pace.
+    func testAWeekOfLockingIn() throws {
+        var p = Planner()
+        let week = Period(.week, containing: monday)
+        try p.add(title: "Run 3 times", in: week, id: "w", today: monday)
+        try p.add(title: "Clear the inbox", in: week, id: "w2", today: monday)
+        try p.setWhy("w", "To feel strong again")
+        for i in 0..<3 {
+            try p.add(title: "Run", in: Period(.day, containing: monday.adding(days: i * 2)), parentId: "w",
+                      id: "run\(i)", today: monday)
+        }
+        try p.add(title: "Call Nani", in: Period(.day, containing: monday), id: "call", today: monday)
+        p = try roundTrip(p)
+
+        // Monday: pick the call as the one thing, do it, then the run.
+        try p.setFocus("call", today: monday)
+        XCTAssertEqual(p.oneThing(today: monday)?.id, "call")
+        try p.complete("call", on: monday)
+        XCTAssertEqual(p.oneThing(today: monday)?.id, "run0")
+        try p.complete("run0", on: monday, comment: "Easy 5k")
+        p = try roundTrip(p)
+        XCTAssertNil(p.oneThing(today: monday))
+        XCTAssertEqual(p.streak(today: monday), Streak(current: 1, best: 1, todayDone: true))
+
+        // Tuesday: nothing done yet, the streak is still alive.
+        let tuesday = monday.adding(days: 1)
+        XCTAssertEqual(p.streak(today: tuesday), Streak(current: 1, best: 1, todayDone: false))
+        // Wednesday morning: Tuesday was missed, so the streak has gone.
+        let wednesday = monday.adding(days: 2)
+        XCTAssertEqual(p.streak(today: wednesday).current, 0)
+        XCTAssertEqual(p.oneThing(today: wednesday)?.id, "run1")
+        try p.complete("run1", on: wednesday)
+        try p.complete("run2", on: wednesday.adding(days: 1))
+        try p.complete("w", on: wednesday.adding(days: 1), comment: "Three runs!")
+        p = try roundTrip(p)
+
+        let thursday = wednesday.adding(days: 1)
+        XCTAssertEqual(p.streak(today: thursday), Streak(current: 2, best: 2, todayDone: true))
+        // Thursday is 4/7 of the week: 2 goals × 4/7 = 1 expected, 1 done.
+        let pace = p.pace(of: week, today: thursday)
+        XCTAssertEqual(pace, Pace(done: 1, total: 2, expected: 1, elapsed: 4.0 / 7.0))
+        XCTAssertEqual(pace.behind, 0)
+        // Sunday night with the inbox still open: one behind.
+        XCTAssertEqual(p.pace(of: week, today: week.end).behind, 1)
+        XCTAssertEqual(p.task("w")?.why, "To feel strong again")
+        XCTAssertEqual(p.progress(of: "w"), Progress(done: 3, total: 3))
+    }
+
     private func roundTrip(_ p: Planner, file: StaticString = #file, line: UInt = #line) throws -> Planner {
         let loaded = try PlannerCodec.decode(try PlannerCodec.encode(p))
         XCTAssertEqual(loaded, p, file: file, line: line)

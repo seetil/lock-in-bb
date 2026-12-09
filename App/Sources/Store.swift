@@ -51,6 +51,14 @@ final class Store: ObservableObject {
         return false
     }
 
+    /// Ticks a task off today, with a success buzz. Returns false if it couldn't be saved.
+    @discardableResult
+    func complete(_ id: String) -> Bool {
+        let ok = perform { try $0.complete(id, on: today) }
+        if ok { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        return ok
+    }
+
     /// Replaces everything with a restored backup.
     func restore(_ restored: Planner) {
         do {
