@@ -34,6 +34,15 @@ public struct Day: Comparable, Hashable, Codable, CustomStringConvertible {
         ordinal = Int((utc.timeIntervalSince1970 / 86_400).rounded())
     }
 
+    /// Midday on this date in the given time zone, for date pickers. `Day(date:in:)` turns it back into this day.
+    public func localDate(in timeZone: TimeZone = .current) -> Date {
+        var local = Calendar(identifier: .gregorian)
+        local.timeZone = timeZone
+        var comps = DateComponents()
+        comps.year = year; comps.month = month; comps.day = dayOfMonth; comps.hour = 12
+        return local.date(from: comps) ?? date
+    }
+
     /// The 1st of a month. `month` may be outside 1–12: it rolls over into the next or previous year.
     public static func first(year: Int, month: Int) -> Day {
         let index = year * 12 + (month - 1)
