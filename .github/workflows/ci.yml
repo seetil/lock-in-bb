@@ -46,7 +46,13 @@ jobs:
 
       - name: Build app (unsigned, to check it compiles)
         run: |
+          set +e
           xcodebuild -project LockInBB.xcodeproj -scheme LockInBB -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -n 40
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > "$RUNNER_TEMP/build.log" 2>&1
+          status=$?
+          tail -n 30 "$RUNNER_TEMP/build.log"
+          # Compiler errors as annotations, so they show on the run's summary page.
+          grep -E '(^|: )error: ' "$RUNNER_TEMP/build.log" | sort -u | head -n 30 | sed 's/^/::error::/'
+          [ "$status" -eq 0 ] || exit "$status"
           test -d build/Build/Products/Release-iphoneos/LockInBB.app
