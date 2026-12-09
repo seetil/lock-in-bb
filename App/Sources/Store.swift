@@ -1,6 +1,7 @@
 import Foundation
 import LockInCore
 import SwiftUI
+import UIKit
 
 /// Holds the tasks, saves after every change, and reports problems.
 @MainActor

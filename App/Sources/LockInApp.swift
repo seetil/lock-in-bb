@@ -1,5 +1,6 @@
 import LockInCore
 import SwiftUI
+import UIKit
 
 @main
 struct LockInApp: App {
