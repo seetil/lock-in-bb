@@ -55,7 +55,7 @@ struct AddTaskSheet: View {
                         if choices.count > 1 {
                             Picker("\(p.level.title)", selection: $periodIndex) {
                                 ForEach(choices.indices, id: \.self) { i in
-                                    Text(choices[i].shortName).tag(i)
+                                    Text(TaskDetailView.optionName(choices[i], index: i)).tag(i)
                                 }
                             }
                         } else if p.level == .day {
