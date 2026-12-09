@@ -297,7 +297,7 @@ struct TaskDetailView: View {
 
     @ViewBuilder
     private func parentRow(_ task: TaskItem) -> some View {
-        let candidates = task.period.map { store.planner.parentCandidates(for: $0) } ?? []
+        let candidates = task.period.map { store.planner.parentCandidates(for: $0, length: task.length) } ?? []
         if let pid = task.parentId, let parent = store.planner.task(pid) {
             NavigationLink {
                 TaskDetailView(taskId: parent.id)
