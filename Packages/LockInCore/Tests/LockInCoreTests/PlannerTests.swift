@@ -292,6 +292,26 @@ final class LinkingAndMovingTests: XCTestCase {
         XCTAssertNoThrow(try p.validate())
     }
 
+    /// A week step of a month goal, moved from week 1 to week 2 of the month: still linked, still done.
+    func testMoveAStepToAnotherWeekOfItsMonth() throws {
+        var p = Planner()
+        try p.add(title: "December goal", in: thisMonth, id: "m", today: today)
+        let weeks = thisMonth.children
+        XCTAssertEqual(weeks.first?.start.iso, "2026-11-30") // the week touching 1 December counts
+        try p.add(title: "Week step", in: weeks[0], parentId: "m", id: "w", today: today)
+        try p.complete("w", on: today, comment: "Good week")
+        try p.move("w", to: weeks[1])
+        XCTAssertEqual(p.task("w")?.start, weeks[1].start.iso)
+        XCTAssertEqual(p.task("w")?.parentId, "m")
+        XCTAssertEqual(p.task("w")?.comment, "Good week")
+        XCTAssertTrue(p.task("w")?.isDone ?? false)
+        XCTAssertEqual(p.progress(of: "m"), Progress(done: 1, total: 1))
+        XCTAssertEqual(p.tasks(in: weeks[1]).map(\.id), ["w"])
+        XCTAssertEqual(p.tasks(in: weeks[0]), [])
+        let loaded = try PlannerCodec.decode(try PlannerCodec.encode(p))
+        XCTAssertEqual(loaded, p)
+    }
+
     func testMoveMustKeepTheLevel() throws {
         var p = Planner()
         try p.add(title: "Day", in: thisDay, id: "d", today: today)

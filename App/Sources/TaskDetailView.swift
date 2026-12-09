@@ -66,6 +66,22 @@ struct TaskDetailView: View {
                 .listRowBackground(Theme.surface)
             }
 
+            Section {
+                whenRow(task)
+            } header: {
+                Text("When").capsLabel()
+            } footer: {
+                if let pid = task.parentId, let parent = store.planner.task(pid) {
+                    Text("Any \(task.level.rawValue) of “\(parent.title)”. To move it further, unlink it under Counts towards first.")
+                        .foregroundColor(Theme.text2)
+                } else if !steps.isEmpty {
+                    Text("Steps outside the new dates stop counting towards it.").foregroundColor(Theme.text2)
+                } else if task.length > 1 {
+                    Text("It shows on every \(task.level.rawValue) it covers and is ticked off once.").foregroundColor(Theme.text2)
+                }
+            }
+            .listRowBackground(Theme.surface)
+
             if let childLevel = task.level.child, progress.total > 0 {
                 Section {
                     stats(task, progress: progress, childLevel: childLevel)
@@ -154,9 +170,75 @@ struct TaskDetailView: View {
         }
     }
 
+    /// Change which day, week, month or year a task is in. A step picks among its goal's periods, so it stays linked.
+    @ViewBuilder
+    private func whenRow(_ task: TaskItem) -> some View {
+        if let p = task.period {
+            if let pid = task.parentId, let parent = store.planner.task(pid), let pp = parent.period {
+                let options = parent.childPeriods
+                Picker(selection: Binding(get: { p }, set: { move(task, to: $0) })) {
+                    ForEach(options, id: \.self) { o in
+                        Text(o.shortName).tag(o)
+                    }
+                } label: {
+                    Text(p.level.title)
+                }
+            } else if p.level == .day {
+                DatePicker(selection: Binding(get: { p.start.localDate() },
+                                              set: { move(task, to: Period(.day, containing: Day(date: $0))) }),
+                           displayedComponents: .date) {
+                    Text(p.title(today: store.today))
+                }
+            } else {
+                HStack {
+                    Button { move(task, to: p.shifted(by: -1)) } label: {
+                        Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Previous \(p.level.rawValue)")
+                    Spacer()
+                    VStack(spacing: 2) {
+                        Text(p.title(today: store.today)).font(.barlow(17, .bold))
+                        if p.title(today: store.today) != p.dateText {
+                            Text(p.dateText).font(.barlow(13)).foregroundColor(Theme.text2)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    Spacer()
+                    Button { move(task, to: p.shifted(by: 1)) } label: {
+                        Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Next \(p.level.rawValue)")
+                }
+            }
+            Stepper(value: Binding(get: { task.length },
+                                   set: { n in store.perform { try $0.setLength(task.id, n) } }),
+                    in: 1...task.level.maxLength) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Lasts \(task.level.count(task.length))")
+                    if task.length > 1 {
+                        Text(task.whenText(today: store.today)).font(.barlow(13)).foregroundColor(Theme.text2)
+                    }
+                }
+            }
+        }
+    }
+
+    private func move(_ task: TaskItem, to p: Period) {
+        guard task.period != p else { return }
+        store.perform { try $0.move(task.id, to: p) }
+    }
+
     /// "2026 goal · 142 days to go", "This week · 5 days to go", "Today", "Done Mon 7 Dec".
     private func kicker(_ task: TaskItem) -> String {
         guard let p = task.period else { return task.level.title }
+        if task.length > 1 {
+            let range = task.whenText(today: store.today)
+            if task.isDone { return range }
+            let left = task.daysLeft(today: store.today)
+            return left == 0 ? "\(range) · time’s up" : left == 1 ? "\(range) · last day" : "\(range) · \(left) days to go"
+        }
         let name: String
         switch task.level {
         case .day: name = p.title(today: store.today)
@@ -176,8 +258,8 @@ struct TaskDetailView: View {
         HStack(spacing: 10) {
             tile("\(Int((progress.fraction * 100).rounded()))%", "of steps done", Theme.accent)
             tile("\(progress.done)/\(progress.total)", "\(childLevel.rawValue) steps", Theme.text)
-            if let p = task.period, !task.isDone, p.daysLeft(today: store.today) > 0 {
-                tile("\(p.daysLeft(today: store.today))", "days left", Theme.flame)
+            if !task.isDone, task.daysLeft(today: store.today) > 0 {
+                tile("\(task.daysLeft(today: store.today))", "days left", Theme.flame)
             }
         }
     }
@@ -215,7 +297,7 @@ struct TaskDetailView: View {
 
     @ViewBuilder
     private func parentRow(_ task: TaskItem) -> some View {
-        let candidates = task.period.map { store.planner.parentCandidates(for: $0) } ?? []
+        let candidates = task.period.map { store.planner.parentCandidates(for: $0, length: task.length) } ?? []
         if let pid = task.parentId, let parent = store.planner.task(pid) {
             NavigationLink {
                 TaskDetailView(taskId: parent.id)

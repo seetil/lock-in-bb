@@ -113,7 +113,7 @@ struct DoneView: View {
 
     private func headline(_ task: TaskItem) -> String {
         let today = Period(.day, containing: store.today)
-        if task.level == .day && task.start == today.start.iso {
+        if task.covers(today) {
             let s = store.planner.summary(of: today)
             let left = s.total - s.done
             return left == 0 ? "Today’s list is clear." : "\(s.done) down today. \(left) to go."

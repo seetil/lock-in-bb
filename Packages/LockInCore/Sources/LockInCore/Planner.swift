@@ -19,9 +19,12 @@ public struct TaskItem: Codable, Equatable, Identifiable {
     /// Goals only: the reason it matters ("To prove to myself I finish what I start").
     /// Optional, so files saved before it existed still load.
     public var why: String?
+    /// How many periods it lasts when more than one (a 3-day task, a 2-month goal). Nil means one.
+    public var span: Int?
 
     public init(id: String, title: String, level: Level, start: String, parentId: String? = nil,
-                completedOn: String? = nil, comment: String = "", createdOn: String, why: String? = nil) {
+                completedOn: String? = nil, comment: String = "", createdOn: String, why: String? = nil,
+                span: Int? = nil) {
         self.id = id
         self.title = title
         self.level = level
@@ -31,11 +34,12 @@ public struct TaskItem: Codable, Equatable, Identifiable {
         self.comment = comment
         self.createdOn = createdOn
         self.why = why
+        self.span = span
     }
 
     public var isDone: Bool { completedOn != nil }
 
-    /// Nil only if the stored date is unreadable (validation rejects such documents).
+    /// Its first period. Nil only if the stored date is unreadable (validation rejects such documents).
     public var period: Period? { Day(iso: start).map { Period(level, containing: $0) } }
 }
 
@@ -83,9 +87,10 @@ public struct Planner: Codable, Equatable {
 
     public func task(_ id: String) -> TaskItem? { tasks.first { $0.id == id } }
 
-    /// Tasks of this period: still to do first, then done, each in the order they were added.
+    /// Tasks of this period, including longer ones that cover it: still to do first, then done,
+    /// each in the order they were added.
     public func tasks(in period: Period) -> [TaskItem] {
-        let here = tasks.filter { $0.level == period.level && $0.start == period.start.iso }
+        let here = tasks.filter { $0.covers(period) }
         return here.filter { !$0.isDone } + here.filter(\.isDone)
     }
 
@@ -138,19 +143,21 @@ public struct Planner: Codable, Equatable {
         return result
     }
 
-    /// Tasks a new task in `period` could count towards: tasks one level up whose period overlaps it.
-    public func parentCandidates(for period: Period) -> [TaskItem] {
+    /// Tasks a new task starting in `period` and lasting `length` periods could count towards:
+    /// tasks one level up that share at least one day with it.
+    public func parentCandidates(for period: Period, length: Int = 1) -> [TaskItem] {
         guard let up = period.level.parent else { return [] }
+        let last = period.shifted(by: max(1, length) - 1)
         return tasks.filter { t in
-            t.level == up && (t.period?.overlaps(period) ?? false)
+            t.level == up && t.touches(from: period.start, to: last.end)
         }
     }
 
     /// Unfinished tasks at this level from periods that ended before `period` started, oldest first.
     public func leftOver(before period: Period) -> [TaskItem] {
         tasks.filter { t in
-            guard t.level == period.level, !t.isDone, let p = t.period else { return false }
-            return p.end < period.start
+            guard t.level == period.level, !t.isDone, let last = t.lastPeriod else { return false }
+            return last.end < period.start
         }
         .sorted { ($0.start, index(of: $0.id) ?? 0) < ($1.start, index(of: $1.id) ?? 0) }
     }
@@ -165,14 +172,15 @@ public struct Planner: Codable, Equatable {
 
     /// Adds a task and returns it.
     @discardableResult
-    public mutating func add(title: String, in period: Period, parentId: String? = nil,
+    public mutating func add(title: String, in period: Period, length: Int = 1, parentId: String? = nil,
                              id: String = UUID().uuidString, today: Day) throws -> TaskItem {
         let clean = try Planner.cleanTitle(title)
         guard task(id) == nil else { throw PlannerError("That task already exists.") }
         guard tasks.count < Planner.maxTasks else { throw PlannerError("There are too many tasks. Delete some old ones first.") }
-        if let pid = parentId { try checkParent(pid, for: period) }
+        try Planner.checkLength(length, period.level)
         let t = TaskItem(id: id, title: clean, level: period.level, start: period.start.iso, parentId: parentId,
-                         createdOn: today.iso)
+                         createdOn: today.iso, span: length > 1 ? length : nil)
+        if let pid = parentId { try checkParent(pid, for: t) }
         tasks.append(t)
         return t
     }
@@ -214,8 +222,7 @@ public struct Planner: Codable, Equatable {
     public mutating func setParent(_ id: String, to parentId: String?) throws {
         let i = try indexOrThrow(id)
         if let pid = parentId {
-            guard let period = tasks[i].period else { throw PlannerError("That task isn't valid.") }
-            try checkParent(pid, for: period)
+            try checkParent(pid, for: tasks[i])
         }
         tasks[i].parentId = parentId
     }
@@ -226,11 +233,24 @@ public struct Planner: Codable, Equatable {
         let i = try indexOrThrow(id)
         guard tasks[i].level == period.level else { throw PlannerError("A task can only move to another \(tasks[i].level.rawValue).") }
         tasks[i].start = period.start.iso
-        if let pid = tasks[i].parentId, task(pid)?.period?.overlaps(period) != true {
+        unlinkWhatNoLongerFits(i)
+    }
+
+    /// Changes how many periods a task lasts. Links to a goal or steps that no longer share a day are removed.
+    public mutating func setLength(_ id: String, _ length: Int) throws {
+        let i = try indexOrThrow(id)
+        try Planner.checkLength(length, tasks[i].level)
+        tasks[i].span = length > 1 ? length : nil
+        unlinkWhatNoLongerFits(i)
+    }
+
+    private mutating func unlinkWhatNoLongerFits(_ i: Int) {
+        let t = tasks[i]
+        if let pid = t.parentId, task(pid)?.touches(t) != true {
             tasks[i].parentId = nil
         }
-        for k in tasks.indices where tasks[k].parentId == id {
-            if tasks[k].period?.overlaps(period) != true { tasks[k].parentId = nil }
+        for k in tasks.indices where tasks[k].parentId == t.id {
+            if !tasks[k].touches(t) { tasks[k].parentId = nil }
         }
     }
 
@@ -280,6 +300,7 @@ public struct Planner: Codable, Equatable {
                 guard t.level != .day, !w.isEmpty, w.count <= Planner.maxWhyLength else { throw PlannerError("A goal has an invalid why.") }
             }
             guard let p = t.period, p.start.iso == t.start else { throw PlannerError("A task has an invalid date.") }
+            if let n = t.span { guard (2...t.level.maxLength).contains(n) else { throw PlannerError("A task has an invalid length.") } }
             guard Day(iso: t.createdOn) != nil else { throw PlannerError("A task has an invalid date.") }
             if let c = t.completedOn { guard Day(iso: c) != nil else { throw PlannerError("A task has an invalid date.") } }
         }
@@ -288,19 +309,18 @@ public struct Planner: Codable, Equatable {
         }
         for t in tasks {
             guard let pid = t.parentId else { continue }
-            guard let parent = byId[pid], parent.level == t.level.parent,
-                  let pp = parent.period, let tp = t.period, pp.overlaps(tp) else {
+            guard let parent = byId[pid], parent.level == t.level.parent, parent.touches(t) else {
                 throw PlannerError("A task is linked to a parent that doesn't fit.")
             }
         }
     }
 
-    private func checkParent(_ pid: String, for period: Period) throws {
+    private func checkParent(_ pid: String, for t: TaskItem) throws {
         guard let parent = task(pid) else { throw PlannerError("The task you chose to link to has gone.") }
-        guard parent.level == period.level.parent else {
-            throw PlannerError("A \(period.level.rawValue) task can only count towards a \(period.level.parent?.rawValue ?? "nothing") task.")
+        guard parent.level == t.level.parent else {
+            throw PlannerError("A \(t.level.rawValue) task can only count towards a \(t.level.parent?.rawValue ?? "nothing") task.")
         }
-        guard parent.period?.overlaps(period) == true else {
+        guard parent.touches(t) else {
             throw PlannerError("“\(parent.title)” is for a different \(parent.level.rawValue).")
         }
     }
@@ -310,6 +330,12 @@ public struct Planner: Codable, Equatable {
     private func indexOrThrow(_ id: String) throws -> Int {
         guard let i = index(of: id) else { throw PlannerError("That task has gone.") }
         return i
+    }
+
+    static func checkLength(_ length: Int, _ level: Level) throws {
+        guard (1...level.maxLength).contains(length) else {
+            throw PlannerError("A \(level.rawValue) task can last 1 to \(level.maxLength) \(level.rawValue)s.")
+        }
     }
 
     static func cleanTitle(_ s: String) throws -> String {
