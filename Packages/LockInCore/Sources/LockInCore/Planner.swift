@@ -254,6 +254,36 @@ public struct Planner: Codable, Equatable {
         }
     }
 
+    /// Adds every task from a plan file (any Lock in bb file) to the tasks already here. Each gets a new id so
+    /// nothing clashes, and links between the plan's tasks are kept. Ticks, comments and the plan's own
+    /// "one thing" are not carried over. Returns how many tasks were added.
+    @discardableResult
+    public mutating func importPlan(_ plan: Planner, makeId: () -> String = { UUID().uuidString }) throws -> Int {
+        guard tasks.count + plan.tasks.count <= Planner.maxTasks else {
+            throw PlannerError("That would be too many tasks. Delete some old ones first.")
+        }
+        var used = Set(tasks.map(\.id))
+        var newId: [String: String] = [:]
+        for t in plan.tasks {
+            var id = makeId()
+            while used.contains(id) { id = makeId() }
+            used.insert(id)
+            newId[t.id] = id
+        }
+        var copy = self
+        for t in plan.tasks {
+            var c = t
+            c.id = newId[t.id] ?? t.id
+            c.parentId = t.parentId.flatMap { newId[$0] }
+            c.completedOn = nil
+            c.comment = ""
+            copy.tasks.append(c)
+        }
+        try copy.validate()
+        self = copy
+        return plan.tasks.count
+    }
+
     public enum DeleteMode {
         /// Delete the task and every task below it.
         case withSteps

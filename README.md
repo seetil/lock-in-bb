@@ -14,6 +14,7 @@ A private iPhone app for staying organised: check in each morning with your to-d
 - **Left over:** unfinished tasks from earlier days show up so you can move them to today.
 - **Add, rename, link and delete** tasks. Deleting a goal asks whether to delete its steps too.
 - **Backup:** save every task to one file in Files, and restore it on any iPhone.
+- **Import a plan:** add the goals and tasks from a plan file (the same format as a backup) to the ones you already have, with their dates, lengths, whys and links. Nothing is replaced.
 
 ## Layout
 
