@@ -100,7 +100,7 @@ extension Planner {
             return
         }
         guard let t = task(id) else { throw PlannerError("That task has gone.") }
-        guard t.level == .day, t.start == today.iso, !t.isDone else {
+        guard t.covers(Period(.day, containing: today)), !t.isDone else {
             throw PlannerError("The one thing has to be one of today's tasks still to do.")
         }
         focus = Focus(day: today.iso, taskId: id)

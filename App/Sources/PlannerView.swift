@@ -73,7 +73,7 @@ struct PlannerView: View {
                     Text(emptyText).foregroundColor(Theme.text2).padding(.vertical, 8)
                 }
                 ForEach(tasks) { t in
-                    TaskRow(task: t, onToggle: { toggle(t) })
+                    TaskRow(task: t, inPeriod: p, onToggle: { toggle(t) })
                         .swipeActions(edge: .trailing) { deleteButton(t) }
                         .contextMenu {
                             if isToday && !t.isDone && oneThing?.id != t.id {
@@ -412,6 +412,8 @@ struct TaskRow: View {
     let task: TaskItem
     var showsPeriod = false
     var showsParent = true
+    /// The period being looked at: a longer task shows which of its days, weeks or months this is.
+    var inPeriod: Period?
     let onToggle: () -> Void
     @EnvironmentObject private var store: Store
 
@@ -441,8 +443,11 @@ struct TaskRow: View {
                         .font(.barlow(17, .semibold))
                         .foregroundColor(task.isDone ? Theme.text2 : Theme.text)
                         .strikethrough(task.isDone, color: Theme.text2)
-                    if showsPeriod, let p = task.period {
-                        Text(p.title(today: store.today)).font(.barlow(13, .semibold)).foregroundColor(Theme.flame)
+                    if showsPeriod {
+                        Text(task.whenText(today: store.today)).font(.barlow(13, .semibold)).foregroundColor(Theme.flame)
+                    }
+                    if task.length > 1, let here = inPeriod, let i = task.periods.firstIndex(of: here) {
+                        Text("\(task.level.title) \(i + 1) of \(task.length)").font(.barlow(13, .semibold)).foregroundColor(Theme.text2)
                     }
                     if showsParent, let pid = task.parentId, let parent = store.planner.task(pid) {
                         Text("→ \(parent.title)").font(.barlow(13, .medium)).foregroundColor(Theme.text2).lineLimit(1)

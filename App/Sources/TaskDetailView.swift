@@ -76,6 +76,8 @@ struct TaskDetailView: View {
                         .foregroundColor(Theme.text2)
                 } else if !steps.isEmpty {
                     Text("Steps outside the new dates stop counting towards it.").foregroundColor(Theme.text2)
+                } else if task.length > 1 {
+                    Text("It shows on every \(task.level.rawValue) it covers and is ticked off once.").foregroundColor(Theme.text2)
                 }
             }
             .listRowBackground(Theme.surface)
@@ -173,10 +175,10 @@ struct TaskDetailView: View {
     private func whenRow(_ task: TaskItem) -> some View {
         if let p = task.period {
             if let pid = task.parentId, let parent = store.planner.task(pid), let pp = parent.period {
-                let options = pp.children
+                let options = parent.childPeriods
                 Picker(selection: Binding(get: { p }, set: { move(task, to: $0) })) {
-                    ForEach(options.indices, id: \.self) { i in
-                        Text(Self.optionName(options[i], index: i)).tag(options[i])
+                    ForEach(options, id: \.self) { o in
+                        Text(o.shortName).tag(o)
                     }
                 } label: {
                     Text(p.level.title)
@@ -210,12 +212,17 @@ struct TaskDetailView: View {
                     .accessibilityLabel("Next \(p.level.rawValue)")
                 }
             }
+            Stepper(value: Binding(get: { task.length },
+                                   set: { n in store.perform { try $0.setLength(task.id, n) } }),
+                    in: 1...task.level.maxLength) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Lasts \(task.level.count(task.length))")
+                    if task.length > 1 {
+                        Text(task.whenText(today: store.today)).font(.barlow(13)).foregroundColor(Theme.text2)
+                    }
+                }
+            }
         }
-    }
-
-    /// "Week 2 · w/c 7 Dec", "Tue 8 Dec", "March".
-    static func optionName(_ p: Period, index: Int) -> String {
-        p.level == .week ? "Week \(index + 1) · \(p.shortName)" : p.shortName
     }
 
     private func move(_ task: TaskItem, to p: Period) {
@@ -226,6 +233,12 @@ struct TaskDetailView: View {
     /// "2026 goal · 142 days to go", "This week · 5 days to go", "Today", "Done Mon 7 Dec".
     private func kicker(_ task: TaskItem) -> String {
         guard let p = task.period else { return task.level.title }
+        if task.length > 1 {
+            let range = task.whenText(today: store.today)
+            if task.isDone { return range }
+            let left = task.daysLeft(today: store.today)
+            return left == 0 ? "\(range) · time’s up" : left == 1 ? "\(range) · last day" : "\(range) · \(left) days to go"
+        }
         let name: String
         switch task.level {
         case .day: name = p.title(today: store.today)
@@ -245,8 +258,8 @@ struct TaskDetailView: View {
         HStack(spacing: 10) {
             tile("\(Int((progress.fraction * 100).rounded()))%", "of steps done", Theme.accent)
             tile("\(progress.done)/\(progress.total)", "\(childLevel.rawValue) steps", Theme.text)
-            if let p = task.period, !task.isDone, p.daysLeft(today: store.today) > 0 {
-                tile("\(p.daysLeft(today: store.today))", "days left", Theme.flame)
+            if !task.isDone, task.daysLeft(today: store.today) > 0 {
+                tile("\(task.daysLeft(today: store.today))", "days left", Theme.flame)
             }
         }
     }

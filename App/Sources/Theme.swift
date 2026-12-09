@@ -111,6 +111,9 @@ extension Level {
         }
     }
 
+    /// "1 day", "3 weeks".
+    func count(_ n: Int) -> String { "\(n) \(rawValue)\(n == 1 ? "" : "s")" }
+
     var systemImage: String {
         switch self {
         case .day: return "sun.max"

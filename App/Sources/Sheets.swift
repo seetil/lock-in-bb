@@ -15,6 +15,8 @@ struct AddTaskSheet: View {
     @State private var periodIndex: Int
     /// When adding from the main screen: any day, week, month or year, past or future.
     @State private var freePeriod: Period?
+    /// How many days, weeks, months or years it lasts.
+    @State private var length = 1
     @State private var parentId: String?
 
     /// Add from the main screen. Starts on the period on screen; any other can be chosen.
@@ -28,7 +30,7 @@ struct AddTaskSheet: View {
 
     /// Add a step to a goal: choose which of its days / weeks / months.
     init(parent: TaskItem, today: Day) {
-        let periods = parent.period?.children ?? []
+        let periods = parent.childPeriods
         choices = periods
         fixedParent = parent
         let todays = periods.firstIndex { $0.contains(today) } ?? 0
@@ -55,7 +57,7 @@ struct AddTaskSheet: View {
                         if choices.count > 1 {
                             Picker("\(p.level.title)", selection: $periodIndex) {
                                 ForEach(choices.indices, id: \.self) { i in
-                                    Text(TaskDetailView.optionName(choices[i], index: i)).tag(i)
+                                    Text(choices[i].shortName).tag(i)
                                 }
                             }
                         } else if p.level == .day {
@@ -65,13 +67,16 @@ struct AddTaskSheet: View {
                         } else {
                             periodStepper(p)
                         }
+                        Stepper(value: $length, in: 1...p.level.maxLength) {
+                            Text("Lasts \(p.level.count(length))")
+                        }
                     }
                     if let parent = fixedParent {
                         Section("Counts towards") {
                             Text("→ \(parent.title)").foregroundColor(Theme.text)
                         }
                     } else if p.level.parent != nil {
-                        let candidates = store.planner.parentCandidates(for: p)
+                        let candidates = store.planner.parentCandidates(for: p, length: length)
                         Section {
                             Picker("Counts towards", selection: $parentId) {
                                 Text("Nothing").tag(String?.none)
@@ -98,12 +103,15 @@ struct AddTaskSheet: View {
                 }
             }
             .onAppear { titleFocused = true }
-            .onChange(of: freePeriod) { p in
-                // A goal from another week, month or year can't be linked: drop the link if it no longer fits.
-                guard let p = p, let pid = parentId else { return }
-                if !store.planner.parentCandidates(for: p).contains(where: { $0.id == pid }) { parentId = nil }
-            }
+            .onChange(of: freePeriod) { _ in dropLinkIfItNoLongerFits() }
+            .onChange(of: length) { _ in dropLinkIfItNoLongerFits() }
         }
+    }
+
+    /// A goal that no longer shares a day with the chosen dates can't be linked: drop the link.
+    private func dropLinkIfItNoLongerFits() {
+        guard fixedParent == nil, let p = period, let pid = parentId else { return }
+        if !store.planner.parentCandidates(for: p, length: length).contains(where: { $0.id == pid }) { parentId = nil }
     }
 
     /// The date picker's date, as midday on the chosen day in the phone's time zone.
@@ -139,7 +147,7 @@ struct AddTaskSheet: View {
 
     private func save() {
         guard let p = period, !title.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        let ok = store.perform { try $0.add(title: title, in: p, parentId: parentId, today: store.today) }
+        let ok = store.perform { try $0.add(title: title, in: p, length: length, parentId: parentId, today: store.today) }
         if ok { dismiss() }
     }
 }
